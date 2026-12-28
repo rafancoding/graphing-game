@@ -1,7 +1,7 @@
 #ifndef RAYLIB_CPP_INCLUDE_SHADERUNMANAGED_HPP_
 #define RAYLIB_CPP_INCLUDE_SHADERUNMANAGED_HPP_
 
-#include <rlgl.h>
+#include "rlgl.h"
 #include <string>
 
 #include "./raylib-cpp-utils.hpp"
