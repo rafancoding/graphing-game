@@ -2,8 +2,9 @@
 
 #include <cctype>
 #include <cmath>
+#include <ctime>
 #include <cstdlib>
-#include <limits>
+#include <random>
 #include <string>
 #include <stdexcept>
 
@@ -11,11 +12,6 @@ constexpr int SCREEN_WIDTH = 800;
 constexpr int SCREEN_HEIGHT = 450;
 
 constexpr double SCALE = 50.0;
-constexpr double ORIGIN_X = SCREEN_WIDTH / 2;
-constexpr double ORIGIN_Y = SCREEN_HEIGHT / 2;
-
-constexpr double START_X = -10.0;
-constexpr double END_X = 10.0;
 constexpr double STEP = 0.01;
 
 class Parser
@@ -291,18 +287,29 @@ int main()
 {
     raylib::Window window = { SCREEN_WIDTH, SCREEN_HEIGHT, "Graph" };
 
-    std::string input = "cos(x)";
-    std::string activeExpression = "cos(x)";
+    std::mt19937 rng{static_cast<unsigned int>(std::time(nullptr))};
+
+    std::uniform_real_distribution<double> xDist{ 100, SCREEN_WIDTH - 100};
+    std::uniform_real_distribution<double> yDist{ 100, SCREEN_HEIGHT - 100 };
+
+    double originX = xDist(rng);
+    double originY = yDist(rng);
+
+    double startX = -originX / SCALE;
+    double endX = (SCREEN_WIDTH - originX) / SCALE;
+
+    std::string input = "x";
+    std::string activeExpression = "x";
     std::string errorMessage = "";
 
     bool inputActive = true;
 
-    auto toScreen = [](double x, double y) -> Vector2
+    auto toScreen = [](double x, double y, double originX, double originY) -> Vector2
         {
             return 
             { 
-                static_cast<float>(ORIGIN_X + x * SCALE), 
-                static_cast<float>(ORIGIN_Y - y * SCALE) 
+                static_cast<float>(originX + x * SCALE), 
+                static_cast<float>(originY - y * SCALE) 
             };
         };
 
@@ -353,18 +360,18 @@ int main()
 
         for (int i = -10; i <= 10; i++)
         {
-            int screenX = static_cast<int>(ORIGIN_X + i * SCALE);
-            int screenY = static_cast<int>(ORIGIN_Y - i * SCALE);
+            int screenX = static_cast<int>((SCREEN_WIDTH / 2) + i * SCALE);
+            int screenY = static_cast<int>((SCREEN_HEIGHT) - i * SCALE);
 
             DrawLine(screenX, 0, screenX, SCREEN_HEIGHT, LIGHTGRAY);
             DrawLine(0, screenY, SCREEN_WIDTH, screenY, LIGHTGRAY);
         }
 
-        DrawLine(0, ORIGIN_Y, SCREEN_WIDTH, ORIGIN_Y, GRAY);
-        DrawLine(ORIGIN_X, 0, ORIGIN_X, SCREEN_HEIGHT, GRAY);
-        DrawCircle(ORIGIN_X, ORIGIN_Y, 5, YELLOW);
+        DrawLine(0, (SCREEN_HEIGHT / 2), SCREEN_WIDTH, (SCREEN_HEIGHT / 2), GRAY);
+        DrawLine((SCREEN_WIDTH / 2), 0, (SCREEN_WIDTH / 2), SCREEN_HEIGHT, GRAY);
+        DrawCircle(originX, originY, 10, YELLOW);
 
-        for (double x = START_X; x < END_X; x += STEP)
+        for (double x = startX; x < endX; x += STEP)
         {
             try
             {
@@ -384,8 +391,8 @@ int main()
                     continue;
                 }
 
-                Vector2 p1 = toScreen(x, y1);
-                Vector2 p2 = toScreen(x + STEP, y2);
+                Vector2 p1 = toScreen(x, y1, originX, originY);
+                Vector2 p2 = toScreen(x + STEP, y2, originX, originY);
 
                 if (std::abs(p2.y - p1.y) < SCREEN_HEIGHT)
                 {
