@@ -1,9 +1,9 @@
 #include "include/raylib-cpp.hpp"
 
-#include <algorithm>
 #include <cctype>
 #include <cmath>
 #include <cstdlib>
+#include <limits>
 #include <string>
 #include <stdexcept>
 
@@ -45,6 +45,20 @@ private:
         }
 
         return false;
+    }
+
+    bool startsPrimary()
+    {
+        skipSpaces();
+
+        if (m_pos >= m_text.size())
+        {
+            return false;
+        }
+
+        char c = m_text[m_pos];
+
+        return std::isdigit(static_cast<unsigned char>(c)) || c == '.' || c == '(' || std::isalpha(static_cast<unsigned char>(c));
     }
 
     std::string parseIdentifier()
@@ -101,12 +115,12 @@ private:
             {
                 double divisor = unary();
 
-                if (divisor == 0.0)
-                {
-                    throw std::runtime_error("Division by zero");
-                }
-
                 value /= divisor;
+            }
+
+            else if (startsPrimary())
+            {
+                value *= unary();
             }
             
             else
@@ -127,7 +141,7 @@ private:
 
         if (match('-'))
         {
-            return unary();
+            return -unary();
         }
 
         return power();
@@ -337,9 +351,6 @@ int main()
 
         ClearBackground(RAYWHITE);
 
-        DrawLine(0, static_cast<int>(ORIGIN_Y), SCREEN_WIDTH, static_cast<int>(ORIGIN_Y), GRAY);
-        DrawLine(static_cast<int>(ORIGIN_X), 0, static_cast<int>(ORIGIN_X), SCREEN_HEIGHT, GRAY);
-
         for (int i = -10; i <= 10; i++)
         {
             int screenX = static_cast<int>(ORIGIN_X + i * SCALE);
@@ -349,32 +360,32 @@ int main()
             DrawLine(0, screenY, SCREEN_WIDTH, screenY, LIGHTGRAY);
         }
 
-        bool prevValid = false;
-        Vector2 prevPoint{};
+        DrawLine(0, ORIGIN_Y, SCREEN_WIDTH, ORIGIN_Y, GRAY);
+        DrawLine(ORIGIN_X, 0, ORIGIN_X, SCREEN_HEIGHT, GRAY);
+        DrawCircle(ORIGIN_X, ORIGIN_Y, 5, YELLOW);
 
         for (double x = START_X; x < END_X; x += STEP)
         {
             try
             {
-                Parser parser1 = { activeExpression, x }; 
+                Parser parser1 = { activeExpression, x };
                 Parser parser2 = { activeExpression, x + STEP };
 
                 double y1 = parser1.eval();
                 double y2 = parser2.eval();
 
-                if (!std::isfinite(y1) || !isfinite(y2) || std::abs(y1) > 1000 || std::abs(y2) > 1000)
+                if (!std::isfinite(y1) || !std::isfinite(y2))
                 {
-                    prevValid = false;
+                    continue;
+                }
+
+                if (std::abs(y1) > 1000 || std::abs(y2) > 1000)
+                {
                     continue;
                 }
 
                 Vector2 p1 = toScreen(x, y1);
                 Vector2 p2 = toScreen(x + STEP, y2);
-
-                if (prevValid && std::abs(p1.y - prevPoint.y) < SCREEN_HEIGHT)
-                {
-                    DrawLineV(prevPoint, p1, BLUE);
-                }
 
                 if (std::abs(p2.y - p1.y) < SCREEN_HEIGHT)
                 {
@@ -384,7 +395,7 @@ int main()
 
             catch (...)
             {
-                prevValid = false;
+                continue;
             }
         }
 
