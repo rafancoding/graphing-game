@@ -294,7 +294,9 @@ public:
 
 int main()
 {
-    raylib::Window window = { SCREEN_WIDTH, SCREEN_HEIGHT, "Graph" };
+    SetConfigFlags(FLAG_MSAA_4X_HINT);
+
+    raylib::Window window = { SCREEN_WIDTH, SCREEN_HEIGHT, "Graphing Game" };
 
     std::vector<Circle> circles{};
 
@@ -308,10 +310,10 @@ int main()
 
     // NOTE: change originX and originY to SCREEN_WIDTH / 2 and SCREEN_HEIGHT / 2 respectively to center the player.
 
-    const double startX = 0.0;
+    const double startX = -originX / SCALE; // 0.0
     const double endX = (SCREEN_WIDTH - originX) / SCALE;
 
-    // NOTE: change startX to -ORIGIN_X / SCALE to compute negative values.
+    // NOTE: change startX to -originX / SCALE to compute negative values.
 
     std::uniform_real_distribution<double> circleXDist{ 25, SCREEN_WIDTH - 25 };
     std::uniform_real_distribution<double> circleYDist{ 25, SCREEN_HEIGHT - 25 };
@@ -322,22 +324,18 @@ int main()
         double posX = (circleXDist(rng) - originX) / SCALE;
         double posY = (circleYDist(rng) - originY) / SCALE;
 
-        circles.push_back({ posX, posY, radiusDist(rng), false });
+        circles.push_back({ posX, posY, radiusDist(rng), false});
     }
 
     std::string input = "";
     std::string activeExpression = "";
     std::string errorMessage = "";
-
-    double currX = startX;
-    const double speed = 1.0;
-    bool isFinished = false;
-
-    bool hitCircle = false;
-    int hitCircleIndex = -1;
-    Vector2 dentPos{};
-
     bool inputActive = true;
+
+    const double speed = 2.0;
+    double currX = startX;
+    bool isFinished = false;
+    bool isVisible = true;
 
     auto toScreen = [](double x, double y, double originX, double originY) -> Vector2
         {
@@ -347,6 +345,26 @@ int main()
                 static_cast<float>(originY - y * SCALE) 
             };
         };
+
+    raylib::RenderTexture2D grid = LoadRenderTexture(SCREEN_WIDTH, SCREEN_HEIGHT);
+
+    BeginTextureMode(grid);
+
+    ClearBackground(BLANK);
+
+    for (int i = -20; i <= 20; i++)
+    {
+        int screenX = originX + i * SCALE;
+        int screenY = originY - i * SCALE;
+
+        DrawLine(screenX, 0, screenX, SCREEN_HEIGHT, LIGHTGRAY);
+        DrawLine(0, screenY, SCREEN_WIDTH, screenY, LIGHTGRAY);
+    }
+
+    DrawLine(originX, 0, originX, SCREEN_HEIGHT, GRAY);
+    DrawLine(0, originY, SCREEN_WIDTH, originY, GRAY);
+
+    EndTextureMode();
 
     SetTargetFPS(60);
 
@@ -364,10 +382,7 @@ int main()
 
                 currX = startX;
                 isFinished = false;
-
-                hitCircle = false;
-                hitCircleIndex = -1;
-                dentPos = {};
+                isVisible = true;
             }
 
             catch (const std::exception& e)
@@ -405,7 +420,10 @@ int main()
             if (nextX >= endX)
             {
                 nextX = endX;
+                currX = nextX;
+
                 isFinished = true;
+                isVisible = false;
             }
 
             try
@@ -422,13 +440,15 @@ int main()
                         double dx = nextX - circle.x;
                         double dy = y - circle.y;
 
-                        if (dx * dx + dy * dy <= circle.radius * circle.radius)
-                        {
-                            isFinished = true;
-                            hitCircle = true;
-                            hitCircleIndex = i;
+                        bool hitCircle = dx * dx + dy * dy <= circle.radius * circle.radius;
 
-                            dentPos = { toScreen(nextX, y, originX, originY) };
+                        if (hitCircle)
+                        {
+                            currX = nextX;
+                            isFinished = true;
+                            isVisible = false;
+
+                            circles.erase(circles.begin() + i);
 
                             break;
                         }
@@ -451,69 +471,59 @@ int main()
 
         ClearBackground(RAYWHITE);
 
-        for (int i = -10; i <= 10; i++)
-        {
-            int screenX = static_cast<int>((SCREEN_WIDTH / 2) + i * SCALE);
-            int screenY = static_cast<int>((SCREEN_HEIGHT) - i * SCALE);
-
-            DrawLine(screenX, 0, screenX, SCREEN_HEIGHT, LIGHTGRAY);
-            DrawLine(0, screenY, SCREEN_WIDTH, screenY, LIGHTGRAY);
-        }
-
-        DrawLine(0, (SCREEN_HEIGHT / 2), SCREEN_WIDTH, (SCREEN_HEIGHT / 2), GRAY);
-        DrawLine((SCREEN_WIDTH / 2), 0, (SCREEN_WIDTH / 2), SCREEN_HEIGHT, GRAY);
-        DrawCircle(originX, originY, 10, YELLOW);
+        DrawTextureRec(grid.texture, { 0, 0, SCREEN_WIDTH, -SCREEN_HEIGHT }, { 0, 0}, WHITE);
 
         for (const Circle& circle : circles)
         {
             Vector2 center = toScreen(circle.x, circle.y, originX, originY);
 
-            DrawCircleV(center, static_cast<float>(circle.radius * SCALE), RED);
+            DrawCircleV(center, circle.radius * SCALE, RED);
         }
 
-        for (double x = startX; x < currX; x += STEP)
+        DrawCircle(originX, originY, 10, YELLOW);
+
+        if (isVisible)
         {
-            try
+            for (double x = startX; x < currX; x += STEP)
             {
-                Parser parser1 = { activeExpression, x };
-                Parser parser2 = { activeExpression, x + STEP };
+                try
+                {
+                    Parser parser1 = { activeExpression, x };
+                    Parser parser2 = { activeExpression, x + STEP };
 
-                double y1 = parser1.eval();
-                double y2 = parser2.eval();
+                    double y1 = parser1.eval();
+                    double y2 = parser2.eval();
 
-                if (!std::isfinite(y1) || !std::isfinite(y2))
+                    if (!std::isfinite(y1) || !std::isfinite(y2))
+                    {
+                        continue;
+                    }
+
+                    if (std::abs(y1) > 1000 || std::abs(y2) > 1000)
+                    {
+                        continue;
+                    }
+
+                    Vector2 p1 = toScreen(x, y1, originX, originY);
+                    Vector2 p2 = toScreen(x + STEP, y2, originX, originY);
+
+                    if (std::abs(p2.y - p1.y) < SCREEN_HEIGHT)
+                    {
+                        DrawLineEx(p1, p2, 2.0, BLUE);
+                    }
+
+                    if (x == startX)
+                    {
+                        DrawCircleV(p1, 5, BLUE);
+                    }
+                }
+            
+
+                catch (...)
                 {
                     continue;
                 }
-
-                if (std::abs(y1) > 1000 || std::abs(y2) > 1000)
-                {
-                    continue;
-                }
-
-                Vector2 p1 = toScreen(x, y1, originX, originY);
-                Vector2 p2 = toScreen(x + STEP, y2, originX, originY);
-
-                if (std::abs(p2.y - p1.y) < SCREEN_HEIGHT)
-                {
-                    DrawLineEx(p1, p2, 2.0, BLUE);
-                }
-
-                if (x == startX)
-                {
-                    DrawCircleV(p1, 5, BLUE);
-                }
             }
-
-            catch (...)
-            {
-                continue;
-            }
-        }
-
-        if (hitCircle)
-        {
-            DrawCircleV(dentPos, 10.0, RAYWHITE);
         }
 
         DrawRectangle(10, 10, 450, 65, LIGHTGRAY);
